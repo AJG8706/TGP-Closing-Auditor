@@ -17,7 +17,7 @@ from pathlib import Path
 from flask import (Flask, Response, abort, redirect, render_template_string,
                    request, url_for)
 
-from . import engine, monday_push, report, schema
+from . import board, engine, monday_push, report, schema
 
 BASE = """
 <!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -57,6 +57,7 @@ BASE = """
 <nav><a href="{{ url_for('index') }}">&#8962; Packages</a>
 {% if run %}<a href="{{ url_for('overview', name=run) }}">{{ run }}</a>
 <a href="{{ url_for('review', name=run) }}">Review extraction</a>
+<a href="{{ url_for('board_view', name=run) }}">Findings board</a>
 <a href="{{ url_for('report_view', name=run) }}">Report</a>{% endif %}
 <span style="float:right;font-size:12px;color:#aab">Factual continuity check — not legal advice</span></nav>
 <div class="wrap">{% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
@@ -85,7 +86,8 @@ OVERVIEW_BODY = """
 <p class="muted">{{ deal.drive_folder_url or deal.drive_folder_id or '' }}</p>
 <p>
 <a class="btn" href="{{ url_for('review', name=run) }}">1&#41; Review &amp; confirm extraction</a>
-<a class="btn secondary" href="{{ url_for('report_view', name=run) }}">2&#41; Run audit report</a>
+<a class="btn secondary" href="{{ url_for('board_view', name=run) }}">2&#41; Findings board</a>
+<a class="btn secondary" href="{{ url_for('report_view', name=run) }}">3&#41; Full report</a>
 </p>
 {% if unconfirmed %}<div class="note"><b>{{ unconfirmed }}</b> extracted field(s) not yet confirmed —
 do the review step before treating the report as final.</div>{% endif %}
@@ -275,10 +277,11 @@ def create_app(runs_dir: str | Path = "runs") -> Flask:
             schema.save_package(pkg, path)
         return redirect(url_for("review", name=name))
 
-    def _toolbar(name):
+    def _toolbar(name, other_view=""):
         return (f'<a class="btn" style="background:#1d232b;color:#fff;padding:6px 14px;'
                 f'border-radius:5px;text-decoration:none" href="/pkg/{name}/review">&#8592; Back to review</a> '
-                f'&nbsp; <a style="margin-left:10px" href="/pkg/{name}/export">Export report (HTML + Markdown '
+                f'{other_view}'
+                f'&nbsp; <a style="margin-left:10px" href="/pkg/{name}/export">Export (HTML + Markdown '
                 f'saved to the run folder)</a>'
                 f'<form method="post" action="/pkg/{name}/monday" style="display:inline;margin-left:18px">'
                 f'<button type="submit">Push summary to monday.com (optional)</button></form>')
@@ -287,7 +290,18 @@ def create_app(runs_dir: str | Path = "runs") -> Flask:
     def report_view(name):
         pkg = schema.load_package(_pkg_path(name))
         result = engine.run_audit(pkg)
-        return Response(report.render_html(result, embedded_note=_toolbar(name)),
+        link = (f'&nbsp; <a style="margin-left:10px" href="/pkg/{name}/board">'
+                f'Findings board view</a>')
+        return Response(report.render_html(result, embedded_note=_toolbar(name, link)),
+                        mimetype="text/html")
+
+    @app.route("/pkg/<name>/board")
+    def board_view(name):
+        pkg = schema.load_package(_pkg_path(name))
+        result = engine.run_audit(pkg)
+        link = (f'&nbsp; <a style="margin-left:10px" href="/pkg/{name}/report">'
+                f'Full report view</a>')
+        return Response(board.render_board(result, embedded_note=_toolbar(name, link)),
                         mimetype="text/html")
 
     @app.route("/pkg/<name>/export")
@@ -300,6 +314,8 @@ def create_app(runs_dir: str | Path = "runs") -> Flask:
         stem = f"continuity-audit-{result['generated']}"
         (path / f"{stem}.html").write_text(html, encoding="utf-8")
         (path / f"{stem}.md").write_text(md, encoding="utf-8")
+        (path / f"findings-board-{result['generated']}.html").write_text(
+            board.render_board(result), encoding="utf-8")
         buf = io.BytesIO(html.encode("utf-8"))
         return Response(
             buf.getvalue(), mimetype="text/html",

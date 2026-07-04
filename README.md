@@ -81,7 +81,16 @@ The skill (`.claude/skills/drive-audit/SKILL.md`) walks Claude through:
    `http://127.0.0.1:5000/pkg/<deal>/review`. Every value sits beside its
    source quote; fix or confirm each one. The report brands any
    still-unconfirmed value with a caution banner.
-5. **Audit & report** — the Report tab (or `python -m auditor audit <deal>`)
+5. **Triage on the Findings Board** — `/pkg/<deal>/board` is the color-coded
+   working view: severity tiles (count + icon + label) that toggle as filters,
+   category chips with identity dots, free-text search, and group-by
+   (severity / category / priority tier). Every card carries a severity
+   stripe and chip, the conflicting values side by side with document + page
+   sources, and an expandable "why it matters & recommended action" drawer.
+   Unreadable documents and data gaps appear as NEEDS REVIEW cards so they
+   are never out of sight. Exported alongside the report as
+   `findings-board-<date>.html`.
+6. **Audit & report** — the Report tab (or `python -m auditor audit <deal>`)
    applies the ruleset and renders the report: executive summary, deal
    snapshot with sources, findings sorted CRITICAL-first (color-coded,
    filterable by severity), occupancy cross-check table, day-by-day

@@ -18,7 +18,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import engine, extract, monday_push, pdftext, report, schema
+from . import board, engine, extract, monday_push, pdftext, report, schema
 
 
 def _run_dir(args) -> Path:
@@ -76,8 +76,10 @@ def cmd_audit(args):
     stem = f"continuity-audit-{result['generated']}"
     html_out = Path(args.html) if args.html else d / f"{stem}.html"
     md_out = Path(args.md) if args.md else d / f"{stem}.md"
+    board_out = d / f"findings-board-{result['generated']}.html"
     html_out.write_text(report.render_html(result), encoding="utf-8")
     md_out.write_text(report.render_markdown(result), encoding="utf-8")
+    board_out.write_text(board.render_board(result), encoding="utf-8")
     if args.json:
         Path(args.json).write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     c = result["counts"]
@@ -87,7 +89,7 @@ def cmd_audit(args):
           f"{result['unconfirmed_count']} unconfirmed field(s).")
     for f in result["findings"]:
         print(f"  [{f['severity']}] ({f['rule_id']}) {f['issue']}")
-    print(f"Report: {html_out}\nMarkdown: {md_out}")
+    print(f"Report: {html_out}\nMarkdown: {md_out}\nFindings board: {board_out}")
     if result["unconfirmed_count"]:
         print("NOTE: extraction not fully confirmed — run the review step "
               "(python -m auditor serve) before treating this as final.")
