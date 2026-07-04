@@ -128,6 +128,27 @@ python -m auditor monday <deal> [--payload]         # optional monday.com push
 
 All runs live under `runs/` (gitignored — closing docs never land in git).
 
+## Security posture
+
+The web UI is a single-operator localhost tool that serves borrower PII, so it
+is hardened against the browser-based attacks that class of tool faces:
+
+- **Loopback only.** Every request is rejected unless its `Host` is a loopback
+  address (`127.0.0.1` / `localhost`), which blocks DNS-rebinding attempts to
+  read audit data from a malicious tab.
+- **CSRF-guarded writes.** State-changing requests (save/confirm extraction,
+  add field, monday push) require a same-origin `Origin`/`Referer`, so a
+  malicious page can't silently overwrite extracted values, flip fields to
+  "confirmed," or trigger a Monday push in your browser.
+- **Strict run names.** A run name is validated to `[A-Za-z0-9._-]` before it
+  touches the filesystem or a URL, closing path-traversal and HTML/JS-injection
+  vectors from an untrusted Drive folder name. `tests/test_webapp_security.py`
+  pins all three.
+
+It is still an internal tool — run it on a trusted machine, not exposed to a
+network. Real audit data stays in `runs/` (gitignored); nothing is served off
+the loopback interface.
+
 ## Changing the rules
 
 Edit [`rules/ruleset.md`](rules/ruleset.md) **and** the matching constants in

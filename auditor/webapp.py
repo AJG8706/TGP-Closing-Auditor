@@ -11,13 +11,25 @@ report runs live off package.json every time it is requested.
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
+import re
 from pathlib import Path
+from urllib.parse import quote_plus, urlsplit
 
 from flask import (Flask, Response, abort, redirect, render_template_string,
                    request, url_for)
 
 from . import board, engine, monday_push, report, schema
+
+# A run name maps 1:1 to a directory under runs/ and is interpolated into URLs
+# and generated HTML. Restrict it to a filesystem- and HTML-safe charset so a
+# name can never carry path-traversal sequences or HTML/JS metacharacters.
+NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
+
+
+def valid_name(name: str) -> bool:
+    return bool(NAME_RE.match(name)) and name not in (".", "..")
 
 BASE = """
 <!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -156,7 +168,39 @@ def create_app(runs_dir: str | Path = "runs") -> Flask:
     app = Flask(__name__)
     runs_dir = Path(runs_dir)
 
+    def _host_is_local(host: str) -> bool:
+        """Accept only loopback hosts. Blocks DNS-rebinding: a foreign name
+        (evil.com) rebound to 127.0.0.1 still arrives with Host: evil.com."""
+        if not host:
+            return False
+        hostname = host.rsplit(":", 1)[0].strip("[]").lower()
+        if hostname in ("localhost", "localhost.localdomain"):
+            return True
+        try:
+            return ipaddress.ip_address(hostname).is_loopback
+        except ValueError:
+            return False
+
+    @app.before_request
+    def _guard():
+        # DNS-rebinding defense: the app serves borrower PII on loopback only.
+        if not _host_is_local(request.host):
+            abort(403, "This tool only serves loopback hosts.")
+        # CSRF defense: state-changing requests must originate from this app.
+        # The attacker's page can force the POST but cannot forge a same-origin
+        # Origin/Referer, and cannot read one to replay it.
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            origin = request.headers.get("Origin")
+            source = origin or request.headers.get("Referer")
+            if not source:
+                abort(403, "Missing Origin/Referer on a state-changing request.")
+            src_host = urlsplit(source).netloc
+            if src_host != request.host or not _host_is_local(src_host):
+                abort(403, "Cross-origin state-changing request refused.")
+
     def _pkg_path(name: str) -> Path:
+        if not valid_name(name):
+            abort(404)
         p = (runs_dir / name).resolve()
         if runs_dir.resolve() not in p.parents:
             abort(404)
@@ -278,6 +322,10 @@ def create_app(runs_dir: str | Path = "runs") -> Flask:
         return redirect(url_for("review", name=name))
 
     def _toolbar(name, other_view=""):
+        # name reaches here only after valid_name() in _pkg_path, so it is
+        # already [A-Za-z0-9._-]; quote_plus is defense in depth for the URL
+        # context since this string bypasses the report/board e() escaper.
+        name = quote_plus(name)
         return (f'<a class="btn" style="background:#1d232b;color:#fff;padding:6px 14px;'
                 f'border-radius:5px;text-decoration:none" href="/pkg/{name}/review">&#8592; Back to review</a> '
                 f'{other_view}'

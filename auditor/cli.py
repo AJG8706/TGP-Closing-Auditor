@@ -22,6 +22,10 @@ from . import board, engine, extract, monday_push, pdftext, report, schema
 
 
 def _run_dir(args) -> Path:
+    from .webapp import valid_name
+    if not valid_name(args.name):
+        sys.exit(f"Invalid run name {args.name!r}: use only letters, digits, '.', '_', '-' "
+                 "(max 120 chars). The name becomes a folder and appears in URLs.")
     d = Path(args.runs_dir) / args.name
     return d
 

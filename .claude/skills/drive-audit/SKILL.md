@@ -24,6 +24,10 @@ rule checks, the human review UI, and the report. Never grade a rule yourself
 2. List contents: `search_files` with `query: "parentId = '<FOLDER_ID>'"`,
    paginating with `pageToken` until exhausted.
 3. Pick a short run name from the folder name (e.g. `lot-15-smith-ranch`).
+   **Slugify it**: lower-case, spaces to `-`, and strip everything that is not
+   `[A-Za-z0-9._-]`. The Drive folder name is untrusted, and the run name
+   becomes a folder and appears in URLs — never pass raw folder text through.
+   (`auditor new` rejects unsafe names, so this keeps the step from erroring.)
 4. `python -m auditor new <run-name> --folder-url <url> --folder-id <id>`
 
 ## Step 2 — Pull each PDF's text with page numbers
